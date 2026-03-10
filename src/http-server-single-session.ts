@@ -953,14 +953,29 @@ export class SingleSessionHTTPServer {
     app.get('/mcp', async (req, res) => {
       // Handle StreamableHTTP transport requests with new pattern
       const sessionId = req.headers['mcp-session-id'] as string | undefined;
-      if (sessionId && this.transports[sessionId]) {
-        // Let the StreamableHTTPServerTransport handle the GET request
-        try {
-          await this.transports[sessionId].handleRequest(req, res, undefined);
+      if (sessionId) {
+        const transport = this.transports[sessionId];
+        if (transport) {
+          // Let the StreamableHTTPServerTransport handle the GET request
+          try {
+            this.updateSessionAccess(sessionId);
+            await transport.handleRequest(req, res, undefined);
+            return;
+          } catch (error) {
+            logger.error('StreamableHTTP GET request failed:', error);
+            // Fall through to standard response
+          }
+        } else {
+          logger.warn('StreamableHTTP session not found for GET request', { sessionId });
+          res.status(404).json({
+            jsonrpc: '2.0',
+            error: {
+              code: -32000,
+              message: 'Session not found. Reinitialize the MCP connection.',
+            },
+            id: null,
+          });
           return;
-        } catch (error) {
-          logger.error('StreamableHTTP GET request failed:', error);
-          // Fall through to standard response
         }
       }
       
